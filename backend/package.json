@@ -1,0 +1,20 @@
+{
+  "name": "ada-accessibility-tool-backend",
+  "version": "1.0.0",
+  "description": "Multi-engine ADA accessibility testing tool backend",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@axe-core/puppeteer": "^4.10.1",
+    "cors": "^2.8.5",
+    "express": "^4.21.0",
+    "lighthouse": "^12.4.0",
+    "pa11y": "^8.0.0",
+    "pdfkit": "^0.15.0",
+    "puppeteer": "^23.0.0",
+    "uuid": "^10.0.0"
+  }
+}
