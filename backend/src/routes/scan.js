@@ -300,23 +300,29 @@ async function runScan(scanId, url, scanStore, options) {
     // Step 1: Launch browser
     updateProgress(2, 'Browser', 'Launching browser...');
 
-    // Resolve Chrome executable — handle sandboxed environments where the
-    // default cache path may be redirected.
-    let executablePath;
-    try {
-      const { executablePath: defaultPath } = await import('puppeteer');
-      if (defaultPath && typeof defaultPath === 'function') {
-        executablePath = defaultPath();
-      }
-    } catch {
-      // ignore — will fall back to auto-detection
-    }
-    // If the resolved path doesn't exist, try common known locations
+    // Resolve Chrome executable — check env var first (production), then
+    // Puppeteer default, then common known locations.
+    let executablePath = process.env.PUPPETEER_EXECUTABLE_PATH || undefined;
     const fs = await import('fs');
+
+    if (!executablePath || !fs.existsSync(executablePath)) {
+      try {
+        const { executablePath: defaultPath } = await import('puppeteer');
+        if (defaultPath && typeof defaultPath === 'function') {
+          const resolved = defaultPath();
+          if (resolved && fs.existsSync(resolved)) executablePath = resolved;
+        }
+      } catch {
+        // ignore — will fall back to auto-detection
+      }
+    }
+
     if (!executablePath || !fs.existsSync(executablePath)) {
       const os = await import('os');
       const path = await import('path');
       const candidates = [
+        '/usr/bin/google-chrome-stable',
+        '/usr/bin/chromium-browser',
         path.join(os.homedir(), '.cache/puppeteer/chrome/mac_arm-131.0.6778.204/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
         path.join(os.homedir(), '.cache/puppeteer/chrome/mac-131.0.6778.204/chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
         '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
