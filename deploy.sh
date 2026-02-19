@@ -3,10 +3,11 @@ set -e
 
 echo "============================================"
 echo "  AccessiScan PRO — EC2 Deployment Script"
+echo "  (Amazon Linux 2023)"
 echo "============================================"
 echo ""
 
-APP_DIR="/home/ubuntu/accessiscan-pro"
+APP_DIR="/home/ec2-user/accessiscan-pro"
 WEB_DIR="/var/www/accessiscan"
 REPO_URL="https://github.com/anandheritage/accessiscan-pro.git"
 
@@ -14,23 +15,25 @@ REPO_URL="https://github.com/anandheritage/accessiscan-pro.git"
 # 1. System packages & Chrome dependencies
 # -------------------------------------------
 echo "[1/7] Installing system dependencies..."
-sudo apt-get update -qq
-sudo apt-get install -y -qq \
-  curl wget gnupg ca-certificates \
-  fonts-liberation libappindicator3-1 libasound2 libatk-bridge2.0-0 \
-  libatk1.0-0 libcups2 libdbus-1-3 libdrm2 libgbm1 libgtk-3-0 \
-  libnspr4 libnss3 libx11-xcb1 libxcomposite1 libxdamage1 \
-  libxrandr2 xdg-utils libxss1 libxtst6 lsb-release \
-  nginx 2>/dev/null || true
+sudo dnf install -y git nginx \
+  alsa-lib atk cups-libs gtk3 libXcomposite libXdamage libXrandr \
+  libdrm mesa-libgbm nss pango xdg-utils libXScrnSaver libXtst \
+  at-spi2-atk wget curl 2>/dev/null || true
 
 # -------------------------------------------
 # 2. Install Google Chrome (stable)
 # -------------------------------------------
 if ! command -v google-chrome-stable &> /dev/null; then
   echo "[2/7] Installing Google Chrome..."
-  wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-  sudo dpkg -i /tmp/chrome.deb || sudo apt-get install -f -y -qq
-  rm /tmp/chrome.deb
+  cat <<'REPO' | sudo tee /etc/yum.repos.d/google-chrome.repo > /dev/null
+[google-chrome]
+name=google-chrome
+baseurl=https://dl.google.com/linux/chrome/rpm/stable/x86_64
+enabled=1
+gpgcheck=1
+gpgkey=https://dl.google.com/linux/linux_signing_key.pub
+REPO
+  sudo dnf install -y google-chrome-stable
 else
   echo "[2/7] Google Chrome already installed: $(google-chrome-stable --version)"
 fi
@@ -96,12 +99,12 @@ sudo cp -r "$APP_DIR/frontend/dist/"* "$WEB_DIR/"
 # -------------------------------------------
 echo "[7/7] Configuring Nginx and starting services..."
 
-sudo cp "$APP_DIR/nginx-accessiscan.conf" /etc/nginx/sites-available/accessiscan
-sudo ln -sf /etc/nginx/sites-available/accessiscan /etc/nginx/sites-enabled/accessiscan
+sudo mkdir -p /etc/nginx/conf.d
+sudo cp "$APP_DIR/nginx-accessiscan.conf" /etc/nginx/conf.d/accessiscan.conf
 
 sudo nginx -t
-sudo systemctl reload nginx
 sudo systemctl enable nginx
+sudo systemctl restart nginx
 
 cd "$APP_DIR"
 export PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome-stable
@@ -109,14 +112,20 @@ pm2 stop accessiscan-backend 2>/dev/null || true
 pm2 delete accessiscan-backend 2>/dev/null || true
 pm2 start ecosystem.config.js
 pm2 save
-pm2 startup systemd -u ubuntu --hp /home/ubuntu 2>/dev/null | tail -1 | sudo bash 2>/dev/null || true
+
+# Set up PM2 to start on boot
+PM2_STARTUP=$(pm2 startup systemd -u ec2-user --hp /home/ec2-user 2>&1 | grep "sudo" | head -1)
+if [ -n "$PM2_STARTUP" ]; then
+  eval "$PM2_STARTUP" 2>/dev/null || true
+fi
 
 echo ""
 echo "============================================"
 echo "  Deployment complete!"
 echo ""
+PUBIP=$(curl -s --connect-timeout 3 http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || echo "52.203.224.72")
 echo "  AccessiScan PRO is now running at:"
-echo "  http://$(curl -s http://169.254.169.254/latest/meta-data/public-ipv4):8080"
+echo "  http://${PUBIP}:8080"
 echo ""
 echo "  Backend API:  port 5001 (proxied via Nginx)"
 echo "  PM2 status:   pm2 status"

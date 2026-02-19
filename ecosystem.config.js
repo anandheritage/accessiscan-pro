@@ -2,7 +2,7 @@ module.exports = {
   apps: [
     {
       name: 'accessiscan-backend',
-      cwd: '/home/ubuntu/accessiscan-pro/backend',
+      cwd: '/home/ec2-user/accessiscan-pro/backend',
       script: 'src/index.js',
       instances: 1,
       autorestart: true,
